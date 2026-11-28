@@ -2,19 +2,32 @@
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Result;
 use axum::{
-    extract::{Extension, State},
+    extract::Extension,
+    http::header,
     response::Json,
     routing::get,
     Router,
 };
 use serde_json::json;
-use tracing::info;
+use tower::ServiceBuilder;
+use tower_http::{
+    compression::CompressionLayer,
+    limit::RequestBodyLimitLayer,
+    request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer},
+    sensitive_headers::{SetSensitiveRequestHeadersLayer, SetSensitiveResponseHeadersLayer},
+    timeout::TimeoutLayer,
+    trace::TraceLayer,
+};
+use tracing::{error, info};
 
 use crate::state::HoneypotState;
+
 
 pub fn build_mgmt_router(state: Arc<HoneypotState>) -> Router {
     Router::new()
@@ -22,6 +35,9 @@ pub fn build_mgmt_router(state: Arc<HoneypotState>) -> Router {
         .route("/events", get(events_handler))
         .route("/health", get(health_handler))
         .layer(Extension(state))
+        .layer(RequestBodyLimitLayer::new(1024 * 1024))
+        .layer(TimeoutLayer::new(Duration::from_secs(30)))
+        .layer(TraceLayer::new_for_http())
 }
 
 async fn stats_handler(Extension(state): Extension<Arc<HoneypotState>>) -> impl axum::response::IntoResponse {
@@ -58,11 +74,29 @@ async fn health_handler() -> &'static str {
     "OK"
 }
 
-pub async fn run_mgmt_api(bind: String, port: u16, state: Arc<HoneypotState>) -> Result<()> {
-    let app = build_mgmt_router(state);
+pub async fn run_mgmt_api(
+    bind: String,
+    port: u16,
+    state: Arc<HoneypotState>,
+) -> Result<()> {
+    let app = build_mgmt_router(state.clone());
     let addr: SocketAddr = format!("{}:{}", bind, port).parse()?;
     let listener = tokio::net::TcpListener::bind(addr).await?;
     info!("Management API on {}", addr);
-    axum::serve(listener, app).await?;
+
+    let shutdown_clone = state.shutdown.clone();
+    let shutdown_future = async move {
+        loop {
+            if state.shutdown.load(Ordering::Relaxed) {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+        }
+    };
+
+    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
+        .with_graceful_shutdown(shutdown_future)
+        .await?;
+
     Ok(())
 }

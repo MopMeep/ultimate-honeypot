@@ -25,6 +25,8 @@ lazy_static = "1"
 thiserror = "1"
 async-trait = "0.1.92"
 config = { version = "0.13", features = ["toml"] }
+tower = "0.5"
+tower-http = { version = "0.5", features = ["trace", "timeout", "limit", "compression-gzip", "request-id", "sensitive-headers"] }
 
 [dev-dependencies]
 tempfile = "3"

@@ -2,6 +2,8 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use anyhow::Result;
 use russh::server::{Config, Handler, Session, Auth, Msg};
@@ -11,6 +13,7 @@ use russh::ChannelMsg;
 use russh_keys::key::KeyPair;
 use tokio::net::TcpListener;
 use tracing::{error, info};
+
 
 use crate::state::{Credentials, HoneypotState, HoneyEvent};
 
@@ -128,8 +131,11 @@ pub async fn run_ssh_honeypot(bind: String, port: u16, state: Arc<HoneypotState>
     info!("SSH honeypot listening on {}", addr);
 
     loop {
-        match listener.accept().await {
-            Ok((stream, addr)) => {
+        if state.shutdown.load(Ordering::Relaxed) {
+                break Ok(());
+        }
+        match tokio::time::timeout(Duration::from_millis(200), listener.accept()).await {
+            Ok(Ok((stream, addr))) => {
                 let config = config.clone();
                 let state = state.clone();
                 let peer_ip = addr.ip().to_string();
@@ -139,7 +145,8 @@ pub async fn run_ssh_honeypot(bind: String, port: u16, state: Arc<HoneypotState>
                     let _ = russh::server::run_stream(config, stream, handler).await;
                 });
             }
-            Err(e) => error!("SSH accept error: {}", e),
+            Ok(Err(e)) => error!("SSH accept error: {}", e),
+            Err(_) => continue,
         }
     }
 }

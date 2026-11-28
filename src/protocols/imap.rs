@@ -2,11 +2,14 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use anyhow::Result;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tracing::{error, info};
+
 
 use crate::state::{Credentials, HoneypotState, HoneyEvent};
 
@@ -16,8 +19,11 @@ pub async fn run_imap_honeypot(bind: String, port: u16, state: Arc<HoneypotState
     info!("IMAP honeypot listening on {}", addr);
 
     loop {
-        match listener.accept().await {
-            Ok((mut stream, addr)) => {
+        if state.shutdown.load(Ordering::Relaxed) {
+                break Ok(());
+        }
+        match tokio::time::timeout(Duration::from_millis(200), listener.accept()).await {
+            Ok(Ok((mut stream, addr))) => {
                 let state = state.clone();
                 let peer_ip = addr.ip().to_string();
 
@@ -67,7 +73,8 @@ pub async fn run_imap_honeypot(bind: String, port: u16, state: Arc<HoneypotState
                     }
                 });
             }
-            Err(e) => error!("IMAP accept error: {}", e),
+            Ok(Err(e)) => error!("IMAP accept error: {}", e),
+            Err(_) => continue,
         }
     }
 }

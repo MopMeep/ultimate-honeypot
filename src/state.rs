@@ -1,6 +1,7 @@
 // Honeypot state and event structures
 
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -36,6 +37,7 @@ pub struct Credentials {
 pub struct HoneypotState {
     pub events: Arc<DashMap<String, HoneyEvent>>,
     pub start_time: SystemTime,
+    pub shutdown: Arc<AtomicBool>,
 }
 
 impl HoneypotState {
@@ -43,6 +45,7 @@ impl HoneypotState {
         Self {
             events: Arc::new(DashMap::new()),
             start_time: SystemTime::now(),
+            shutdown: Arc::new(AtomicBool::new(false)),
         }
     }
 

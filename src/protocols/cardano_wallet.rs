@@ -2,11 +2,14 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use anyhow::Result;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tracing::{error, info};
+
 
 use crate::state::{Credentials, HoneypotState, HoneyEvent};
 
@@ -16,8 +19,11 @@ pub async fn run_cardano_wallet_honeypot(bind: String, port: u16, state: Arc<Hon
     info!("Cardano Wallet RPC honeypot listening on {}", addr);
 
     loop {
-        match listener.accept().await {
-            Ok((mut stream, addr)) => {
+        if state.shutdown.load(Ordering::Relaxed) {
+                break Ok(());
+        }
+        match tokio::time::timeout(Duration::from_millis(200), listener.accept()).await {
+            Ok(Ok((mut stream, addr))) => {
                 let state = state.clone();
                 let peer_ip = addr.ip().to_string();
 
@@ -90,7 +96,8 @@ pub async fn run_cardano_wallet_honeypot(bind: String, port: u16, state: Arc<Hon
                     let _ = wr.write_all(response.as_bytes()).await;
                 });
             }
-            Err(e) => error!("Cardano Wallet accept error: {}", e),
+            Ok(Err(e)) => error!("Cardano Wallet accept error: {}", e),
+            Err(_) => continue,
         }
     }
 }

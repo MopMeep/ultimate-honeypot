@@ -6,13 +6,17 @@ mod http;
 mod mgmt;
 mod fake_responses;
 mod protocols;
+mod shutdown;
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::Result;
 use clap::Parser;
 use tokio::signal;
-use tracing::{info};
+use tokio::task::JoinSet;
+use tracing::{error, info};
 
 use crate::config::HoneypotConfig;
 use crate::state::HoneypotState;
@@ -33,6 +37,8 @@ struct Args {
     list: bool,
 }
 
+/// Shutdown signal is stored in HoneypotState.shutdown
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let args = Args::parse();
@@ -49,30 +55,7 @@ async fn main() -> Result<()> {
         .init();
 
     if args.list {
-        println!("Ultimate Honeypot Configuration:");
-        println!("  Bind: {}", bind);
-        println!("  Log Level: {}", log_level);
-        println!();
-        println!("Protocols:");
-        let protocols = [
-            ("HTTP", "http"), ("HTTPS", "https"), ("SSH", "ssh"), ("FTP", "ftp"),
-            ("Telnet", "telnet"), ("SMTP", "smtp"), ("POP3", "pop3"), ("IMAP", "imap"),
-            ("MySQL", "mysql"), ("PostgreSQL", "postgres"), ("Redis", "redis"), ("MongoDB", "mongodb"),
-            ("SMB", "smb"), ("RDP", "rdp"), ("MSSQL", "mssql"), ("Memcached", "memcached"),
-            ("Elasticsearch", "elasticsearch"), ("VNC", "vnc"),
-            ("Bitcoin P2P", "bitcoin_p2p"), ("Bitcoin RPC", "bitcoin_rpc"),
-            ("Ethereum P2P", "ethereum_p2p"), ("Ethereum RPC", "ethereum_rpc"),
-            ("Zcash P2P", "zcash_p2p"), ("Cardano Wallet", "cardano_wallet"),
-            ("Monero P2P", "monero_p2p"), ("Solana RPC", "solana_rpc"),
-            ("Management API", "management"),
-        ];
-        for (name, key) in protocols {
-            let enabled = if config.is_protocol_enabled(key) { "✓" } else { "✗" };
-            let port = config.get_port(key);
-            println!("  {} {}  Port: {}", enabled, name, port);
-        }
-        println!();
-        println!("Resources: CPU {}%, Memory {} MB", config.resources.cpu_percent, config.resources.memory_mb);
+        print_config(&config, &bind, &log_level);
         return Ok(());
     }
 
@@ -83,180 +66,191 @@ async fn main() -> Result<()> {
     info!("  Bind: {}", bind);
     info!("  Log Level: {}", log_level);
 
-    // Spawn all honeypot services based on config
-    let mut handles = Vec::new();
+    // Spawn shutdown signal listener (Ctrl+C / SIGTERM)
+    let state_clone = state.clone();
+    tokio::spawn(async move {
+        let ctrl_c = async {
+            signal::ctrl_c().await.expect("failed to install Ctrl+C handler");
+        };
 
-    // HTTP
-    if config.is_protocol_enabled("http") {
-        let port = config.get_port("http");
-        info!("  HTTP: {}", port);
-        handles.push(tokio::spawn(crate::http::run_http_honeypot(bind.clone(), port, state.clone())));
-    }
-    // HTTPS
-    if config.is_protocol_enabled("https") {
-        let port = config.get_port("https");
-        info!("  HTTPS: {}", port);
-        handles.push(tokio::spawn(crate::http::run_https_honeypot(bind.clone(), port, state.clone())));
-    }
-    // SSH
-    if config.is_protocol_enabled("ssh") {
-        let port = config.get_port("ssh");
-        info!("  SSH: {}", port);
-        handles.push(tokio::spawn(crate::protocols::ssh::run_ssh_honeypot(bind.clone(), port, state.clone())));
-    }
-    // FTP
-    if config.is_protocol_enabled("ftp") {
-        let port = config.get_port("ftp");
-        info!("  FTP: {}", port);
-        handles.push(tokio::spawn(crate::protocols::ftp::run_ftp_honeypot(bind.clone(), port, state.clone())));
-    }
-    // Telnet
-    if config.is_protocol_enabled("telnet") {
-        let port = config.get_port("telnet");
-        info!("  Telnet: {}", port);
-        handles.push(tokio::spawn(crate::protocols::telnet::run_telnet_honeypot(bind.clone(), port, state.clone())));
-    }
-    // SMTP
-    if config.is_protocol_enabled("smtp") {
-        let port = config.get_port("smtp");
-        info!("  SMTP: {}", port);
-        handles.push(tokio::spawn(crate::protocols::smtp::run_smtp_honeypot(bind.clone(), port, state.clone())));
-    }
-    // POP3
-    if config.is_protocol_enabled("pop3") {
-        let port = config.get_port("pop3");
-        info!("  POP3: {}", port);
-        handles.push(tokio::spawn(crate::protocols::pop3::run_pop3_honeypot(bind.clone(), port, state.clone())));
-    }
-    // IMAP
-    if config.is_protocol_enabled("imap") {
-        let port = config.get_port("imap");
-        info!("  IMAP: {}", port);
-        handles.push(tokio::spawn(crate::protocols::imap::run_imap_honeypot(bind.clone(), port, state.clone())));
-    }
-    // MySQL
-    if config.is_protocol_enabled("mysql") {
-        let port = config.get_port("mysql");
-        info!("  MySQL: {}", port);
-        handles.push(tokio::spawn(crate::protocols::mysql::run_mysql_honeypot(bind.clone(), port, state.clone())));
-    }
-    // PostgreSQL
-    if config.is_protocol_enabled("postgres") {
-        let port = config.get_port("postgres");
-        info!("  PostgreSQL: {}", port);
-        handles.push(tokio::spawn(crate::protocols::postgres::run_postgres_honeypot(bind.clone(), port, state.clone())));
-    }
-    // Redis
-    if config.is_protocol_enabled("redis") {
-        let port = config.get_port("redis");
-        info!("  Redis: {}", port);
-        handles.push(tokio::spawn(crate::protocols::redis::run_redis_honeypot(bind.clone(), port, state.clone())));
-    }
-    // MongoDB
-    if config.is_protocol_enabled("mongodb") {
-        let port = config.get_port("mongodb");
-        info!("  MongoDB: {}", port);
-        handles.push(tokio::spawn(crate::protocols::mongodb::run_mongo_honeypot(bind.clone(), port, state.clone())));
-    }
-    // SMB
-    if config.is_protocol_enabled("smb") {
-        let port = config.get_port("smb");
-        info!("  SMB: {}", port);
-        handles.push(tokio::spawn(crate::protocols::smb::run_smb_honeypot(bind.clone(), port, state.clone())));
-    }
-    // RDP
-    if config.is_protocol_enabled("rdp") {
-        let port = config.get_port("rdp");
-        info!("  RDP: {}", port);
-        handles.push(tokio::spawn(crate::protocols::rdp::run_rdp_honeypot(bind.clone(), port, state.clone())));
-    }
-    // MSSQL
-    if config.is_protocol_enabled("mssql") {
-        let port = config.get_port("mssql");
-        info!("  MSSQL: {}", port);
-        handles.push(tokio::spawn(crate::protocols::mssql::run_mssql_honeypot(bind.clone(), port, state.clone())));
-    }
-    // Memcached
-    if config.is_protocol_enabled("memcached") {
-        let port = config.get_port("memcached");
-        info!("  Memcached: {}", port);
-        handles.push(tokio::spawn(crate::protocols::memcached::run_memcached_honeypot(bind.clone(), port, state.clone())));
-    }
-    // Elasticsearch
-    if config.is_protocol_enabled("elasticsearch") {
-        let port = config.get_port("elasticsearch");
-        info!("  Elasticsearch: {}", port);
-        handles.push(tokio::spawn(crate::protocols::elasticsearch::run_elasticsearch_honeypot(bind.clone(), port, state.clone())));
-    }
-    // VNC
-    if config.is_protocol_enabled("vnc") {
-        let port = config.get_port("vnc");
-        info!("  VNC: {}", port);
-        handles.push(tokio::spawn(crate::protocols::vnc::run_vnc_honeypot(bind.clone(), port, state.clone())));
-    }
-    // Bitcoin P2P
-    if config.is_protocol_enabled("bitcoin_p2p") {
-        let port = config.get_port("bitcoin_p2p");
-        info!("  Bitcoin P2P: {}", port);
-        handles.push(tokio::spawn(crate::protocols::bitcoin_p2p::run_bitcoin_p2p_honeypot(bind.clone(), port, state.clone())));
-    }
-    // Bitcoin RPC
-    if config.is_protocol_enabled("bitcoin_rpc") {
-        let port = config.get_port("bitcoin_rpc");
-        info!("  Bitcoin RPC: {}", port);
-        handles.push(tokio::spawn(crate::protocols::bitcoin_rpc::run_bitcoin_rpc_honeypot(bind.clone(), port, state.clone())));
-    }
-    // Ethereum P2P
-    if config.is_protocol_enabled("ethereum_p2p") {
-        let port = config.get_port("ethereum_p2p");
-        info!("  Ethereum P2P: {}", port);
-        handles.push(tokio::spawn(crate::protocols::ethereum_p2p::run_ethereum_p2p_honeypot(bind.clone(), port, state.clone())));
-    }
-    // Ethereum RPC
-    if config.is_protocol_enabled("ethereum_rpc") {
-        let port = config.get_port("ethereum_rpc");
-        info!("  Ethereum RPC: {}", port);
-        handles.push(tokio::spawn(crate::protocols::ethereum_rpc::run_ethereum_rpc_honeypot(bind.clone(), port, state.clone())));
-    }
-    // Zcash P2P
-    if config.is_protocol_enabled("zcash_p2p") {
-        let port = config.get_port("zcash_p2p");
-        info!("  Zcash P2P: {}", port);
-        handles.push(tokio::spawn(crate::protocols::zcash_p2p::run_zcash_p2p_honeypot(bind.clone(), port, state.clone())));
-    }
-    // Cardano Wallet
-    if config.is_protocol_enabled("cardano_wallet") {
-        let port = config.get_port("cardano_wallet");
-        info!("  Cardano Wallet: {}", port);
-        handles.push(tokio::spawn(crate::protocols::cardano_wallet::run_cardano_wallet_honeypot(bind.clone(), port, state.clone())));
-    }
-    // Monero P2P
-    if config.is_protocol_enabled("monero_p2p") {
-        let port = config.get_port("monero_p2p");
-        info!("  Monero P2P: {}", port);
-        handles.push(tokio::spawn(crate::protocols::monero_p2p::run_monero_p2p_honeypot(bind.clone(), port, state.clone())));
-    }
-    // Solana RPC
-    if config.is_protocol_enabled("solana_rpc") {
-        let port = config.get_port("solana_rpc");
-        info!("  Solana RPC: {}", port);
-        handles.push(tokio::spawn(crate::protocols::solana_rpc::run_solana_rpc_honeypot(bind.clone(), port, state.clone())));
-    }
-    // Management API
-    if config.is_protocol_enabled("management") {
-        let port = config.get_port("management");
-        info!("  Management API: {}", port);
-        handles.push(tokio::spawn(crate::mgmt::run_mgmt_api(bind.clone(), port, state.clone())));
+        #[cfg(unix)]
+        let term = async {
+            signal::unix::signal(signal::unix::SignalKind::terminate())
+                .expect("failed to install SIGTERM handler")
+                .recv()
+                .await;
+        };
+
+        #[cfg(not(unix))]
+        let term = std::future::pending::<()>();
+
+        tokio::select! {
+            _ = ctrl_c => {},
+            _ = term => {},
+        }
+
+        info!("Shutdown signal received, stopping services...");
+        state_clone.shutdown.store(true, Ordering::SeqCst);
+    });
+
+    // Build a JoinSet for structured concurrency - all tasks complete or are
+    // shut down together, ensuring no leaked tasks on shutdown.
+    let mut join_set = JoinSet::new();
+
+    // Spawn all enabled honeypot services
+    spawn_service(&mut join_set, "HTTP", "http", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::http::run_http_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "HTTPS", "https", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::http::run_https_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "SSH", "ssh", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::ssh::run_ssh_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "FTP", "ftp", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::ftp::run_ftp_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "Telnet", "telnet", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::telnet::run_telnet_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "SMTP", "smtp", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::smtp::run_smtp_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "POP3", "pop3", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::pop3::run_pop3_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "IMAP", "imap", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::imap::run_imap_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "MySQL", "mysql", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::mysql::run_mysql_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "PostgreSQL", "postgres", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::postgres::run_postgres_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "Redis", "redis", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::redis::run_redis_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "MongoDB", "mongodb", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::mongodb::run_mongo_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "SMB", "smb", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::smb::run_smb_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "RDP", "rdp", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::rdp::run_rdp_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "MSSQL", "mssql", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::mssql::run_mssql_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "Memcached", "memcached", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::memcached::run_memcached_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "Elasticsearch", "elasticsearch", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::elasticsearch::run_elasticsearch_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "VNC", "vnc", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::vnc::run_vnc_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "Bitcoin P2P", "bitcoin_p2p", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::bitcoin_p2p::run_bitcoin_p2p_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "Bitcoin RPC", "bitcoin_rpc", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::bitcoin_rpc::run_bitcoin_rpc_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "Ethereum P2P", "ethereum_p2p", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::ethereum_p2p::run_ethereum_p2p_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "Ethereum RPC", "ethereum_rpc", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::ethereum_rpc::run_ethereum_rpc_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "Zcash P2P", "zcash_p2p", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::zcash_p2p::run_zcash_p2p_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "Cardano Wallet", "cardano_wallet", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::cardano_wallet::run_cardano_wallet_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "Monero P2P", "monero_p2p", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::monero_p2p::run_monero_p2p_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "Solana RPC", "solana_rpc", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::protocols::solana_rpc::run_solana_rpc_honeypot(bind, port, state))
+    });
+    spawn_service(&mut join_set, "Management API", "management", &config, &bind, state.clone(), |bind, port, state| {
+        Box::pin(crate::mgmt::run_mgmt_api(bind, port, state))
+    });
+
+    // Wait for all services to complete (they run until shutdown is signaled)
+    while let Some(result) = join_set.join_next().await {
+        match result {
+            Ok(Ok(())) => {
+                info!("Service shut down cleanly");
+            }
+            Ok(Err(e)) => {
+                error!("Service error: {}", e);
+            }
+            Err(e) => {
+                error!("Task join error: {}", e);
+            }
+        }
     }
 
-    // Wait for shutdown signal
-    signal::ctrl_c().await?;
-    info!("Shutting down...");
-
-    // Abort all handles
-    for handle in handles {
-        handle.abort();
-    }
-
+    info!("All services stopped. Goodbye.");
     Ok(())
+}
+
+/// Spawn a honeypot service if it is enabled in the config.
+fn spawn_service<F, Fut>(
+    join_set: &mut JoinSet<Result<(), anyhow::Error>>,
+    name: &str,
+    key: &str,
+    config: &HoneypotConfig,
+    bind: &str,
+    state: Arc<HoneypotState>,
+    runner: F,
+) where
+    F: Fn(String, u16, Arc<HoneypotState>) -> Fut + Send + 'static,
+    Fut: std::future::Future<Output = Result<(), anyhow::Error>> + Send + 'static,
+{
+    if !config.is_protocol_enabled(key) {
+        info!("  {}: disabled", name);
+        return;
+    }
+
+    let port = config.get_port(key);
+    info!("  {}: {}", name, port);
+
+    let bind = bind.to_string();
+    let state = state.clone();
+    join_set.spawn(async move {
+        runner(bind, port, state).await
+    });
+}
+
+/// Print the configuration summary.
+fn print_config(config: &HoneypotConfig, bind: &str, log_level: &str) {
+    println!("Ultimate Honeypot Configuration:");
+    println!("  Bind: {}", bind);
+    println!("  Log Level: {}", log_level);
+    println!();
+    println!("Protocols:");
+    let protocols = [
+        ("HTTP", "http"), ("HTTPS", "https"), ("SSH", "ssh"), ("FTP", "ftp"),
+        ("Telnet", "telnet"), ("SMTP", "smtp"), ("POP3", "pop3"), ("IMAP", "imap"),
+        ("MySQL", "mysql"), ("PostgreSQL", "postgres"), ("Redis", "redis"), ("MongoDB", "mongodb"),
+        ("SMB", "smb"), ("RDP", "rdp"), ("MSSQL", "mssql"), ("Memcached", "memcached"),
+        ("Elasticsearch", "elasticsearch"), ("VNC", "vnc"),
+        ("Bitcoin P2P", "bitcoin_p2p"), ("Bitcoin RPC", "bitcoin_rpc"),
+        ("Ethereum P2P", "ethereum_p2p"), ("Ethereum RPC", "ethereum_rpc"),
+        ("Zcash P2P", "zcash_p2p"), ("Cardano Wallet", "cardano_wallet"),
+        ("Monero P2P", "monero_p2p"), ("Solana RPC", "solana_rpc"),
+        ("Management API", "management"),
+    ];
+    for (name, key) in protocols {
+        let enabled = if config.is_protocol_enabled(key) { "✓" } else { "✗" };
+        let port = config.get_port(key);
+        println!("  {} {}  Port: {}", enabled, name, port);
+    }
+    println!();
+    println!("Resources: CPU {}%, Memory {} MB", config.resources.cpu_percent, config.resources.memory_mb);
 }
