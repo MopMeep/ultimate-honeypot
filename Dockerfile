@@ -46,7 +46,8 @@ EXPOSE 21 22 23 25 80 110 143 443 3306 5432 6379 8080 27017 445 3389 1433 11211 
 
 # Default config - can be overridden via env vars (see docker-compose.yml)
 ENV HONEYPOT_SERVER_BIND=:: \
-    HONEYPOT_SERVER_LOG_LEVEL=info
+    HONEYPOT_SERVER_LOG_LEVEL=info \
+    HONEYPOT_RESOURCES_MAX_EVENTS=100000
 
 # Minimal entrypoint - config is optional, defaults built into binary
 ENTRYPOINT ["ultimate-honeypot"]

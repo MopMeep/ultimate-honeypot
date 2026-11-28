@@ -146,6 +146,7 @@ impl Default for ProtocolsConfig {
 pub struct ResourcesConfig {
     pub cpu_percent: u8,
     pub memory_mb: u32,
+    pub max_events: u32,
 }
 
 impl Default for ResourcesConfig {
@@ -153,6 +154,7 @@ impl Default for ResourcesConfig {
         Self {
             cpu_percent: 30,
             memory_mb: 200,
+            max_events: 100_000,
         }
     }
 }
@@ -225,7 +227,8 @@ impl HoneypotConfig {
             .set_default("protocols.solana_rpc", true)?
             .set_default("protocols.management", true)?
             .set_default("resources.cpu_percent", 30u8)?
-            .set_default("resources.memory_mb", 200u32)?;
+            .set_default("resources.memory_mb", 200u32)?
+            .set_default("resources.max_events", 100_000u32)?;
 
         if let Some(p) = path {
             if Path::new(p).exists() {

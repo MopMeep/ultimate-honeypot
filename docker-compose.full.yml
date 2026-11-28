@@ -106,6 +106,9 @@ services:
       
       # Management API
       - MGMT_PORT=8080
+      
+      # Resource limits
+      - HONEYPOT_RESOURCES_MAX_EVENTS=100000
     
     # ============================================
     # PORT MAPPINGS (only needed if NOT using network_mode: host)

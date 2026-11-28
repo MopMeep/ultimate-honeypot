@@ -67,7 +67,7 @@ async fn main() -> Result<()> {
         return Ok(());
     }
 
-    let state = Arc::new(HoneypotState::new());
+    let state = Arc::new(HoneypotState::with_max_events(config.resources.max_events));
 
     info!("Starting Ultimate Honeypot on {}", bind);
     info!(
