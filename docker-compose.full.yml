@@ -1,0 +1,140 @@
+# Full-featured docker-compose with all options exposed
+# Use this as a reference for all available configuration options
+# Run: docker-compose -f docker-compose.full.yml up -d
+
+version: '3.8'
+
+services:
+  honeypot:
+    image: mopmeep/ultimate-honeypot:latest
+    container_name: ultimate-honeypot
+    restart: unless-stopped
+    network_mode: host  # Required for binding to low ports (<1024) on host
+    
+    # ============================================
+    # RESOURCE LIMITS (hardcoded defaults: 0.3 CPU, 200MB RAM)
+    # ============================================
+    deploy:
+      resources:
+        limits:
+          cpus: '0.3'      # 0.3 CPU cores (30%)
+          memory: 200M     # 200 MB RAM limit
+        reservations:
+          cpus: '0.1'
+          memory: 100M
+    
+    # ============================================
+    # SECURITY HARDENING
+    # ============================================
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=10M,noexec,nosuid
+      - /var/run:size=5M,noexec,nosuid
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE  # Allow binding to ports < 1024 (already set on binary via setcap)
+    
+    # ============================================
+    # LOGGING
+    # ============================================
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    
+    # ============================================
+    # HEALTH CHECK
+    # ============================================
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    
+    # ============================================
+    # CONFIGURATION - All options shown (env vars override defaults)
+    # ============================================
+    # Config file is OPTIONAL - binary has all defaults built-in
+    # Mount config.toml only if you need custom ports/protocols
+    # volumes:
+    #   - ./config.toml:/config.toml:ro
+    
+    # Command line args (optional - env vars below take precedence for ports)
+    # command: ["--config", "/config.toml", "--log-level", "info"]
+    
+    # Environment variables - all optional (binary has sensible defaults)
+    environment:
+      # --- Server ---
+      - BIND=0.0.0.0
+      - LOG_LEVEL=info  # debug, info, warn, error
+      
+      # --- Ports (all 25 protocols + management) ---
+      # Standard ports require NET_BIND_SERVICE capability (already set on binary)
+      - HTTP_PORT=80
+      - HTTPS_PORT=443
+      - SSH_PORT=22
+      - FTP_PORT=21
+      - TELNET_PORT=23
+      - SMTP_PORT=25
+      - POP3_PORT=110
+      - IMAP_PORT=143
+      - MYSQL_PORT=3306
+      - POSTGRES_PORT=5432
+      - REDIS_PORT=6379
+      - MONGO_PORT=27017
+      - SMB_PORT=445
+      - RDP_PORT=3389
+      - MSSQL_PORT=1433
+      - MEMCACHED_PORT=11211
+      - ELASTICSEARCH_PORT=9200
+      - VNC_PORT=5900
+      
+      # Crypto ports (typically high ports, no special caps needed)
+      - BITCOIN_P2P_PORT=8333
+      - BITCOIN_RPC_PORT=8332
+      - ETHEREUM_P2P_PORT=30303
+      - ETHEREUM_RPC_PORT=8545
+      - ZCASH_P2P_PORT=8233
+      - CARDANO_WALLET_PORT=8090
+      - MONERO_P2P_PORT=18080
+      - SOLANA_RPC_PORT=8899
+      
+      # Management API
+      - MGMT_PORT=8080
+    
+    # ============================================
+    # PORT MAPPINGS (only needed if NOT using network_mode: host)
+    # ============================================
+    # ports:
+    #   - "21:21"      # FTP
+    #   - "22:22"      # SSH
+    #   - "23:23"      # Telnet
+    #   - "25:25"      # SMTP
+    #   - "80:80"      # HTTP
+    #   - "110:110"    # POP3
+    #   - "143:143"    # IMAP
+    #   - "443:443"    # HTTPS
+    #   - "3306:3306"  # MySQL
+    #   - "5432:5432"  # PostgreSQL
+    #   - "6379:6379"  # Redis
+    #   - "8080:8080"  # Management API
+    #   - "27017:27017" # MongoDB
+    #   - "445:445"    # SMB
+    #   - "3389:3389"  # RDP
+    #   - "1433:1433"  # MSSQL
+    #   - "11211:11211" # Memcached
+    #   - "9200:9200"  # Elasticsearch
+    #   - "5900:5900"  # VNC
+    #   - "8333:8333"  # Bitcoin P2P
+    #   - "8332:8332"  # Bitcoin RPC
+    #   - "30303:30303" # Ethereum P2P
+    #   - "8545:8545"  # Ethereum RPC
+    #   - "8233:8233"  # Zcash P2P
+    #   - "8090:8090"  # Cardano Wallet
+    #   - "18080:18080" # Monero P2P
+    #   - "8899:8899"  # Solana RPC

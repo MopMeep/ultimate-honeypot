@@ -40,29 +40,38 @@ All protocols enabled by default. Disable individually in `config.toml`.
 
 ## Quick Start (Plug-and-Play)
 
-### Single Command (Docker)
+### Minimal Single Command (Docker) — **No Config File Needed**
 
 ```bash
-# Pull and run - no build needed!
-docker run -d --name honeypot --network host --cap-add=CAP_NET_BIND_SERVICE \
+# Pull and run - uses all built-in defaults!
+docker run -d --name honeypot --network host \
   --cpus=0.3 --memory=200m --restart=unless-stopped \
-  -v /path/to/config.toml:/config.toml:ro \
-  mopmeep/ultimate-honeypot:latest --config /config.toml
+  mopmeep/ultimate-honeypot:latest
 ```
 
-**That's it.** The pre-built image contains the compiled binary. No Rust toolchain required on target.
+**That's it.** The binary has all 25 protocols with standard ports enabled by default. No config file, no volume mounts, no env vars required.
 
-### Docker Compose
+### Minimal Docker Compose
 
 ```bash
-# Uses docker-compose.yml (image: mopmeep/ultimate-honeypot:latest)
+# Uses docker-compose.yml (zero config)
 docker-compose up -d
 
 # View logs
 docker-compose logs -f
 
-# Check stats
-curl http://localhost:9090/stats
+# Check stats (management API on port 8080 by default)
+curl http://localhost:8080/stats
+```
+
+### Full-Featured Docker Compose (All Options Exposed)
+
+```bash
+# Uses docker-compose.full.yml - shows all available options
+docker-compose -f docker-compose.full.yml up -d
+
+# Customize via environment variables (see docker-compose.full.yml)
+# No config file needed - env vars override built-in defaults
 ```
 
 ### Systemd (Direct on Host)

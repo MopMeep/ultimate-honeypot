@@ -1,72 +1,32 @@
+# Minimal Plug-and-Play docker-compose
+# Just works - no config file, no env vars needed
+# Run: docker-compose up -d
+
 version: '3.8'
 
 services:
   honeypot:
     image: mopmeep/ultimate-honeypot:latest
-    container_name: ultimate-honeypot
+    container_name: honeypot
     restart: unless-stopped
-    network_mode: host  # Required for binding to low ports (<1024) on host
-    
-    # Resource limits
+    network_mode: host
     deploy:
       resources:
         limits:
-          cpus: '0.3'      # 0.3 CPU cores
-          memory: 200M     # 200 MB RAM limit
-        reservations:
-          cpus: '0.1'
-          memory: 100M
-    
-    # Security hardening
+          cpus: '0.3'
+          memory: 200M
     security_opt:
       - no-new-privileges:true
     read_only: true
     tmpfs:
       - /tmp:size=10M,noexec,nosuid
-      - /var/run:size=5M,noexec,nosuid
     cap_drop:
       - ALL
     cap_add:
-      - NET_BIND_SERVICE  # Allow binding to ports < 1024
-    
-    # Logging
-    logging:
-      driver: "json-file"
-      options:
-        max-size: "10m"
-        max-file: "3"
-    
-    # Health check
+      - NET_BIND_SERVICE
     healthcheck:
       test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/health"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 10s
-    
-    # Config file (optional - uses defaults if not provided)
-    volumes:
-      - ./config.toml:/config.toml:ro
-    
-    # Command to run with config
-    command: ["--config", "/config.toml", "--log-level", "info"]
-
-# For ports < 1024 without root, you have options:
-# 1. network_mode: host (above) - simplest, binds to host ports directly
-# 2. setcap CAP_NET_BIND_SERVICE=+ep on binary - but requires root at build time
-# 3. Use authbind - adds complexity
-# 4. Run as root (not recommended) - user: "0:0"
-#
-# The network_mode: host approach is simplest for honeypots.
-
-# To run with docker-compose:
-# docker-compose up -d
-#
-# To view logs:
-# docker-compose logs -f
-#
-# To check resource usage:
-# docker stats ultimate-honeypot
-#
-# To list configured protocols:
-# docker run --rm mopmeep/ultimate-honeypot:latest --list
