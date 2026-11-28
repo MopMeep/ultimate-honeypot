@@ -2,18 +2,21 @@
 
 mod common;
 
-use ultimate_honeypot::state::{HoneyEvent, Credentials};
-use ultimate_honeypot::mgmt::run_mgmt_api;
-use common::{test_state, find_free_port};
-use tokio::net::TcpStream;
+use common::{find_free_port, test_state};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpStream;
 use tokio::time::{timeout, Duration};
+use ultimate_honeypot::mgmt::run_mgmt_api;
+use ultimate_honeypot::state::{Credentials, HoneyEvent};
 
 async fn make_request(addr: &std::net::SocketAddr, request: &str) -> String {
     let mut stream = TcpStream::connect(addr).await.unwrap();
     stream.write_all(request.as_bytes()).await.unwrap();
     let mut buf = [0u8; 4096];
-    let n = timeout(Duration::from_secs(2), stream.read(&mut buf)).await.unwrap().unwrap();
+    let n = timeout(Duration::from_secs(2), stream.read(&mut buf))
+        .await
+        .unwrap()
+        .unwrap();
     String::from_utf8_lossy(&buf[..n]).to_string()
 }
 
@@ -160,7 +163,11 @@ async fn test_mgmt_404() {
 
     wait_for_server(&addr).await;
 
-    let response = make_request(&addr, "GET /nonexistent HTTP/1.1\r\nHost: localhost\r\n\r\n").await;
+    let response = make_request(
+        &addr,
+        "GET /nonexistent HTTP/1.1\r\nHost: localhost\r\n\r\n",
+    )
+    .await;
 
     assert!(response.contains("404 Not Found"));
 

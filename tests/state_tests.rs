@@ -1,8 +1,7 @@
 // State module tests
 
-use ultimate_honeypot::state::{HoneypotState, HoneyEvent, Credentials};
 use std::sync::Arc;
-use std::time::Duration;
+use ultimate_honeypot::state::{Credentials, HoneyEvent, HoneypotState};
 
 #[test]
 fn test_state_creation() {
@@ -14,7 +13,7 @@ fn test_state_creation() {
 #[test]
 fn test_record_single_event() {
     let state = HoneypotState::new();
-    
+
     let event = HoneyEvent {
         id: "test-1".to_string(),
         timestamp: chrono::Utc::now(),
@@ -33,7 +32,7 @@ fn test_record_single_event() {
         }),
         raw_data: None,
     };
-    
+
     state.record_event(event.clone());
     let events = state.get_events();
     assert_eq!(events.len(), 1);
@@ -44,7 +43,7 @@ fn test_record_single_event() {
 #[test]
 fn test_record_multiple_events() {
     let state = HoneypotState::new();
-    
+
     for i in 0..10 {
         let event = HoneyEvent {
             id: format!("test-{}", i),
@@ -66,7 +65,7 @@ fn test_record_multiple_events() {
         };
         state.record_event(event);
     }
-    
+
     let events = state.get_events();
     assert_eq!(events.len(), 10);
 }
@@ -74,9 +73,17 @@ fn test_record_multiple_events() {
 #[test]
 fn test_different_protocols() {
     let state = HoneypotState::new();
-    
-    let protocols = ["SSH", "FTP", "TELNET", "HTTP", "SMTP", "BITCOIN_RPC", "ETHEREUM_RPC"];
-    
+
+    let protocols = [
+        "SSH",
+        "FTP",
+        "TELNET",
+        "HTTP",
+        "SMTP",
+        "BITCOIN_RPC",
+        "ETHEREUM_RPC",
+    ];
+
     for (i, proto) in protocols.iter().enumerate() {
         let event = HoneyEvent {
             id: format!("test-{}", i),
@@ -94,12 +101,13 @@ fn test_different_protocols() {
         };
         state.record_event(event);
     }
-    
+
     let events = state.get_events();
     assert_eq!(events.len(), 7);
-    
+
     // Verify all protocols recorded
-    let recorded: std::collections::HashSet<_> = events.iter().map(|e| e.protocol.clone()).collect();
+    let recorded: std::collections::HashSet<_> =
+        events.iter().map(|e| e.protocol.clone()).collect();
     for proto in protocols {
         assert!(recorded.contains(proto), "Missing protocol: {}", proto);
     }
@@ -109,7 +117,7 @@ fn test_different_protocols() {
 fn test_concurrent_event_recording() {
     let state = Arc::new(HoneypotState::new());
     let mut handles = vec![];
-    
+
     for i in 0..100 {
         let state = state.clone();
         let handle = std::thread::spawn(move || {
@@ -135,11 +143,11 @@ fn test_concurrent_event_recording() {
         });
         handles.push(handle);
     }
-    
+
     for handle in handles {
         handle.join().unwrap();
     }
-    
+
     let events = state.get_events();
     assert_eq!(events.len(), 100);
 }
@@ -147,7 +155,7 @@ fn test_concurrent_event_recording() {
 #[test]
 fn test_event_with_raw_data() {
     let state = HoneypotState::new();
-    
+
     let event = HoneyEvent {
         id: "raw-test".to_string(),
         timestamp: chrono::Utc::now(),
@@ -162,7 +170,7 @@ fn test_event_with_raw_data() {
         credentials: None,
         raw_data: Some("3a00000001000000".to_string()),
     };
-    
+
     state.record_event(event);
     let events = state.get_events();
     assert_eq!(events.len(), 1);
@@ -172,7 +180,7 @@ fn test_event_with_raw_data() {
 #[test]
 fn test_credentials_capture() {
     let state = HoneypotState::new();
-    
+
     let event = HoneyEvent {
         id: "cred-test".to_string(),
         timestamp: chrono::Utc::now(),
@@ -191,9 +199,15 @@ fn test_credentials_capture() {
         }),
         raw_data: None,
     };
-    
+
     state.record_event(event);
     let events = state.get_events();
-    assert_eq!(events[0].credentials.as_ref().unwrap().username, Some("admin".to_string()));
-    assert_eq!(events[0].credentials.as_ref().unwrap().auth_type, "ftp_username");
+    assert_eq!(
+        events[0].credentials.as_ref().unwrap().username,
+        Some("admin".to_string())
+    );
+    assert_eq!(
+        events[0].credentials.as_ref().unwrap().auth_type,
+        "ftp_username"
+    );
 }

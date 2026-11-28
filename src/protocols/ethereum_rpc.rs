@@ -1,8 +1,8 @@
 // Ethereum JSON-RPC Honeypot (port 8545)
 
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -10,17 +10,21 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tracing::{error, info};
 
+use crate::state::{HoneyEvent, HoneypotState};
 
-use crate::state::{Credentials, HoneypotState, HoneyEvent};
-
-pub async fn run_ethereum_rpc_honeypot(bind: String, port: u16, state: Arc<HoneypotState>) -> Result<()> {
-    let addr = format!("{}:{}", bind, port);
+pub async fn run_ethereum_rpc_honeypot(
+    bind: String,
+    port: u16,
+    state: Arc<HoneypotState>,
+) -> Result<()> {
+    let ip: std::net::IpAddr = bind.parse().unwrap_or_else(|_| "0.0.0.0".parse().unwrap());
+    let addr = std::net::SocketAddr::new(ip, port);
     let listener = TcpListener::bind(&addr).await?;
     info!("Ethereum JSON-RPC honeypot listening on {}", addr);
 
     loop {
         if state.shutdown.load(Ordering::Relaxed) {
-                break Ok(());
+            break Ok(());
         }
         match tokio::time::timeout(Duration::from_millis(200), listener.accept()).await {
             Ok(Ok((mut stream, addr))) => {
@@ -32,12 +36,13 @@ pub async fn run_ethereum_rpc_honeypot(bind: String, port: u16, state: Arc<Honey
                     let mut reader = BufReader::new(&mut rd);
                     let mut line = String::new();
                     let mut content_length = 0;
-                    let mut body = String::new();
 
                     // Read HTTP headers
                     while reader.read_line(&mut line).await.unwrap_or(0) > 0 {
                         let trimmed = line.trim_end_matches(['\r', '\n']);
-                        if trimmed.is_empty() { break; }
+                        if trimmed.is_empty() {
+                            break;
+                        }
                         if trimmed.to_lowercase().starts_with("content-length:") {
                             content_length = trimmed[15..].trim().parse().unwrap_or(0);
                         }
@@ -48,7 +53,7 @@ pub async fn run_ethereum_rpc_honeypot(bind: String, port: u16, state: Arc<Honey
                     if content_length > 0 {
                         let mut body_buf = vec![0u8; content_length];
                         let _ = reader.read_exact(&mut body_buf).await;
-                        body = String::from_utf8_lossy(&body_buf).to_string();
+                        let body = String::from_utf8_lossy(&body_buf).to_string();
 
                         state.record_event(HoneyEvent {
                             id: uuid::Uuid::new_v4().to_string(),

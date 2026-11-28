@@ -70,8 +70,8 @@ services:
     # Environment variables - all optional (binary has sensible defaults)
     environment:
       # --- Server ---
-      - BIND=0.0.0.0
-      - LOG_LEVEL=info  # debug, info, warn, error
+      - HONEYPOT_SERVER_BIND=::
+      - HONEYPOT_SERVER_LOG_LEVEL=info  # debug, info, warn, error
       
       # --- Ports (all 25 protocols + management) ---
       # Standard ports require NET_BIND_SERVICE capability (already set on binary)

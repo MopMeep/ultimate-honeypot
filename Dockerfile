@@ -45,8 +45,8 @@ USER honeypot
 EXPOSE 21 22 23 25 80 110 143 443 3306 5432 6379 8080 27017 445 3389 1433 11211 9200 5900 8333 8332 30303 8545 8233 8090 18080 8899
 
 # Default config - can be overridden via env vars (see docker-compose.yml)
-ENV BIND=0.0.0.0 \
-    LOG_LEVEL=info
+ENV HONEYPOT_SERVER_BIND=:: \
+    HONEYPOT_SERVER_LOG_LEVEL=info
 
 # Minimal entrypoint - config is optional, defaults built into binary
 ENTRYPOINT ["ultimate-honeypot"]

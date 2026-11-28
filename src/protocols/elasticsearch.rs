@@ -1,8 +1,8 @@
 // Elasticsearch Honeypot (port 9200)
 
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -10,17 +10,21 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tracing::{error, info};
 
+use crate::state::{Credentials, HoneyEvent, HoneypotState};
 
-use crate::state::{Credentials, HoneypotState, HoneyEvent};
-
-pub async fn run_elasticsearch_honeypot(bind: String, port: u16, state: Arc<HoneypotState>) -> Result<()> {
-    let addr = format!("{}:{}", bind, port);
+pub async fn run_elasticsearch_honeypot(
+    bind: String,
+    port: u16,
+    state: Arc<HoneypotState>,
+) -> Result<()> {
+    let ip: std::net::IpAddr = bind.parse().unwrap_or_else(|_| "0.0.0.0".parse().unwrap());
+    let addr = std::net::SocketAddr::new(ip, port);
     let listener = TcpListener::bind(&addr).await?;
     info!("Elasticsearch honeypot listening on {}", addr);
 
     loop {
         if state.shutdown.load(Ordering::Relaxed) {
-                break Ok(());
+            break Ok(());
         }
         match tokio::time::timeout(Duration::from_millis(200), listener.accept()).await {
             Ok(Ok((mut stream, addr))) => {
@@ -71,7 +75,8 @@ pub async fn run_elasticsearch_honeypot(bind: String, port: u16, state: Arc<Hone
                         // Capture the request line
                         if trimmed.contains("HTTP/") {
                             seen_request = true;
-                            let first_word = trimmed.split_whitespace().next().unwrap_or("").to_string();
+                            let first_word =
+                                trimmed.split_whitespace().next().unwrap_or("").to_string();
                             let path = trimmed.split_whitespace().nth(1).unwrap_or("").to_string();
 
                             state.record_event(HoneyEvent {
@@ -85,13 +90,18 @@ pub async fn run_elasticsearch_honeypot(bind: String, port: u16, state: Arc<Hone
                                 path: Some(path),
                                 headers: HashMap::new(),
                                 body: None,
-                                credentials: if trimmed.contains("elastic") || trimmed.contains("basic") || trimmed.contains("Authorization") {
+                                credentials: if trimmed.contains("elastic")
+                                    || trimmed.contains("basic")
+                                    || trimmed.contains("Authorization")
+                                {
                                     Some(Credentials {
                                         username: Some("elastic".to_string()),
                                         password: Some(trimmed.to_string()),
                                         auth_type: "elasticsearch_basic_auth".to_string(),
                                     })
-                                } else { None },
+                                } else {
+                                    None
+                                },
                                 raw_data: None,
                             });
                         }

@@ -1,10 +1,9 @@
 // Configuration module
 
-use std::collections::HashMap;
 use std::path::Path;
 
 use anyhow::Result;
-use config::{Config, File};
+use config::{Config, Environment, File};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -169,7 +168,7 @@ pub struct HoneypotConfig {
 impl HoneypotConfig {
     pub fn load(path: Option<&str>) -> Result<Self> {
         let mut builder = Config::builder()
-            .set_default("server.bind", "0.0.0.0")?
+            .set_default("server.bind", "::")?
             .set_default("server.log_level", "info")?
             .set_default("ports.http", 80u16)?
             .set_default("ports.https", 443u16)?
@@ -234,13 +233,20 @@ impl HoneypotConfig {
             }
         } else {
             // Try default locations
-            for p in ["config.toml", "/etc/ultimate-honeypot/config.toml", "/etc/ultimate-honeypot.toml"] {
+            for p in [
+                "config.toml",
+                "/etc/ultimate-honeypot/config.toml",
+                "/etc/ultimate-honeypot.toml",
+            ] {
                 if Path::new(p).exists() {
                     builder = builder.add_source(File::with_name(p));
                     break;
                 }
             }
         }
+
+        // Environment variables override everything (prefix: HONEYPOT_)
+        builder = builder.add_source(Environment::with_prefix("HONEYPOT").separator("_"));
 
         let config = builder.build()?;
         Ok(config.try_deserialize()?)

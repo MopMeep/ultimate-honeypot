@@ -1,8 +1,8 @@
 // Telnet Honeypot
 
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -10,17 +10,17 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tracing::{error, info};
 
-
-use crate::state::{Credentials, HoneypotState, HoneyEvent};
+use crate::state::{Credentials, HoneyEvent, HoneypotState};
 
 pub async fn run_telnet_honeypot(bind: String, port: u16, state: Arc<HoneypotState>) -> Result<()> {
-    let addr = format!("{}:{}", bind, port);
+    let ip: std::net::IpAddr = bind.parse().unwrap_or_else(|_| "0.0.0.0".parse().unwrap());
+    let addr = std::net::SocketAddr::new(ip, port);
     let listener = TcpListener::bind(&addr).await?;
     info!("Telnet honeypot listening on {}", addr);
 
     loop {
         if state.shutdown.load(Ordering::Relaxed) {
-                break Ok(());
+            break Ok(());
         }
         match tokio::time::timeout(Duration::from_millis(200), listener.accept()).await {
             Ok(Ok((mut stream, addr))) => {

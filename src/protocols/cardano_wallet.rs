@@ -1,8 +1,8 @@
 // Cardano Wallet RPC Honeypot (port 8090)
 
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -10,17 +10,21 @@ use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tracing::{error, info};
 
+use crate::state::{Credentials, HoneyEvent, HoneypotState};
 
-use crate::state::{Credentials, HoneypotState, HoneyEvent};
-
-pub async fn run_cardano_wallet_honeypot(bind: String, port: u16, state: Arc<HoneypotState>) -> Result<()> {
-    let addr = format!("{}:{}", bind, port);
+pub async fn run_cardano_wallet_honeypot(
+    bind: String,
+    port: u16,
+    state: Arc<HoneypotState>,
+) -> Result<()> {
+    let ip: std::net::IpAddr = bind.parse().unwrap_or_else(|_| "0.0.0.0".parse().unwrap());
+    let addr = std::net::SocketAddr::new(ip, port);
     let listener = TcpListener::bind(&addr).await?;
     info!("Cardano Wallet RPC honeypot listening on {}", addr);
 
     loop {
         if state.shutdown.load(Ordering::Relaxed) {
-                break Ok(());
+            break Ok(());
         }
         match tokio::time::timeout(Duration::from_millis(200), listener.accept()).await {
             Ok(Ok((mut stream, addr))) => {
@@ -46,12 +50,14 @@ pub async fn run_cardano_wallet_honeypot(bind: String, port: u16, state: Arc<Hon
                     // Read headers
                     while reader.read_line(&mut line).await.unwrap_or(0) > 0 {
                         let trimmed = line.trim_end_matches(['\r', '\n']);
-                        if trimmed.is_empty() { break; }
-                        let lower = trimmed.to_lowercase();
-                        if lower.starts_with("content-length:") {
-                            content_length = lower[15..].trim().parse().unwrap_or(0);
+                        if trimmed.is_empty() {
+                            break;
                         }
-                        if lower.starts_with("authorization:") {
+                        let lower = trimmed.to_lowercase();
+                        if let Some(stripped) = lower.strip_prefix("content-length:") {
+                            content_length = stripped.trim().parse().unwrap_or(0);
+                        }
+                        if lower.strip_prefix("authorization:").is_some() {
                             auth_header = trimmed[14..].trim().to_string();
                         }
                         line.clear();
@@ -82,7 +88,9 @@ pub async fn run_cardano_wallet_honeypot(bind: String, port: u16, state: Arc<Hon
                                 password: Some(auth_header),
                                 auth_type: "cardano_wallet_auth".to_string(),
                             })
-                        } else { None },
+                        } else {
+                            None
+                        },
                         raw_data: None,
                     });
 

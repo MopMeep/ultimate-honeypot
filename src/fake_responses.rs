@@ -10,9 +10,15 @@ lazy_static! {
         ("/.env", include_str!("../fake/env.txt")),
         ("/config.json", include_str!("../fake/config.json")),
         ("/.git/config", include_str!("../fake/git-config.txt")),
-        ("/docker-compose.yml", include_str!("../fake/docker-compose.yml")),
+        (
+            "/docker-compose.yml",
+            include_str!("../fake/docker-compose.yml")
+        ),
         ("/.kube/config", include_str!("../fake/kube-config.txt")),
-        ("/.aws/credentials", include_str!("../fake/aws-credentials.txt")),
+        (
+            "/.aws/credentials",
+            include_str!("../fake/aws-credentials.txt")
+        ),
         ("/.ssh/id_rsa", include_str!("../fake/id_rsa.txt")),
     ];
 }

@@ -1,14 +1,13 @@
 // Honeypot state and event structures
 
 use std::collections::HashMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::SystemTime;
 
 use chrono::{DateTime, Utc};
 use dashmap::DashMap;
 use serde::{Deserialize, Serialize};
-use uuid::Uuid;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HoneyEvent {
@@ -55,5 +54,11 @@ impl HoneypotState {
 
     pub fn get_events(&self) -> Vec<HoneyEvent> {
         self.events.iter().map(|e| e.clone()).collect()
+    }
+}
+
+impl Default for HoneypotState {
+    fn default() -> Self {
+        Self::new()
     }
 }

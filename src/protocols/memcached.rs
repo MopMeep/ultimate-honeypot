@@ -1,8 +1,8 @@
 // Memcached Honeypot (port 11211)
 
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -10,17 +10,21 @@ use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::TcpListener;
 use tracing::{error, info};
 
+use crate::state::{Credentials, HoneyEvent, HoneypotState};
 
-use crate::state::{Credentials, HoneypotState, HoneyEvent};
-
-pub async fn run_memcached_honeypot(bind: String, port: u16, state: Arc<HoneypotState>) -> Result<()> {
-    let addr = format!("{}:{}", bind, port);
+pub async fn run_memcached_honeypot(
+    bind: String,
+    port: u16,
+    state: Arc<HoneypotState>,
+) -> Result<()> {
+    let ip: std::net::IpAddr = bind.parse().unwrap_or_else(|_| "0.0.0.0".parse().unwrap());
+    let addr = std::net::SocketAddr::new(ip, port);
     let listener = TcpListener::bind(&addr).await?;
     info!("Memcached honeypot listening on {}", addr);
 
     loop {
         if state.shutdown.load(Ordering::Relaxed) {
-                break Ok(());
+            break Ok(());
         }
         match tokio::time::timeout(Duration::from_millis(200), listener.accept()).await {
             Ok(Ok((mut stream, addr))) => {
@@ -34,7 +38,10 @@ pub async fn run_memcached_honeypot(bind: String, port: u16, state: Arc<Honeypot
 
                     while reader.read_line(&mut line).await.unwrap_or(0) > 0 {
                         let trimmed = line.trim_end_matches(['\r', '\n']);
-                        if trimmed.is_empty() { line.clear(); continue; }
+                        if trimmed.is_empty() {
+                            line.clear();
+                            continue;
+                        }
 
                         state.record_event(HoneyEvent {
                             id: uuid::Uuid::new_v4().to_string(),
@@ -43,17 +50,23 @@ pub async fn run_memcached_honeypot(bind: String, port: u16, state: Arc<Honeypot
                             source_ip: peer_ip.clone(),
                             source_port: addr.port(),
                             destination_port: port,
-                            method: Some(trimmed.split_whitespace().next().unwrap_or("").to_string()),
+                            method: Some(
+                                trimmed.split_whitespace().next().unwrap_or("").to_string(),
+                            ),
                             path: Some(trimmed.to_string()),
                             headers: HashMap::new(),
                             body: None,
-                            credentials: if trimmed.starts_with("set ") || trimmed.starts_with("add ") {
+                            credentials: if trimmed.starts_with("set ")
+                                || trimmed.starts_with("add ")
+                            {
                                 Some(Credentials {
                                     username: None,
                                     password: Some(trimmed.to_string()),
                                     auth_type: "memcached_store".to_string(),
                                 })
-                            } else { None },
+                            } else {
+                                None
+                            },
                             raw_data: None,
                         });
 

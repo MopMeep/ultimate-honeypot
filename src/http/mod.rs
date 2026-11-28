@@ -2,8 +2,8 @@
 
 use std::collections::HashMap;
 use std::net::SocketAddr;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::Result;
@@ -16,20 +16,11 @@ use axum::{
     Router,
 };
 use base64::{engine::general_purpose, Engine as _};
-use tower::ServiceBuilder;
-use tower_http::{
-    compression::CompressionLayer,
-    limit::RequestBodyLimitLayer,
-    request_id::{MakeRequestUuid, PropagateRequestIdLayer, SetRequestIdLayer},
-    sensitive_headers::{SetSensitiveRequestHeadersLayer, SetSensitiveResponseHeadersLayer},
-    timeout::TimeoutLayer,
-    trace::TraceLayer,
-};
-use tracing::{error, info};
+use tower_http::{limit::RequestBodyLimitLayer, timeout::TimeoutLayer, trace::TraceLayer};
+use tracing::info;
 
-use crate::state::{Credentials, HoneypotState, HoneyEvent};
 use crate::fake_responses::get_fake_http_response;
-
+use crate::state::{Credentials, HoneyEvent, HoneypotState};
 
 pub fn build_http_router(state: Arc<HoneypotState>) -> Router {
     Router::new()
@@ -51,7 +42,9 @@ async fn http_handler(
     headers: HeaderMap,
     body: Body,
 ) -> impl IntoResponse {
-    let body_bytes = axum::body::to_bytes(body, usize::MAX).await.unwrap_or_default();
+    let body_bytes = axum::body::to_bytes(body, usize::MAX)
+        .await
+        .unwrap_or_default();
     let body_str = String::from_utf8_lossy(&body_bytes).to_string();
 
     let uri_path = uri.path().to_string();
@@ -82,7 +75,8 @@ async fn record_http_event(
         protocol: "HTTP".to_string(),
         source_ip: addr.ip().to_string(),
         source_port: addr.port(),
-        destination_port: uri.port()
+        destination_port: uri
+            .port()
             .and_then(|p| p.as_str().parse::<u16>().ok())
             .unwrap_or(80),
         method: Some(method.to_string()),
@@ -103,7 +97,7 @@ fn extract_http_credentials(headers: &HashMap<String, String>, _body: &str) -> O
                 if let Ok(creds) = String::from_utf8(decoded) {
                     let parts: Vec<&str> = creds.splitn(2, ':').collect();
                     return Some(Credentials {
-                        username: parts.get(0).map(|s| s.to_string()),
+                        username: parts.first().map(|s| s.to_string()),
                         password: parts.get(1).map(|s| s.to_string()),
                         auth_type: "basic".to_string(),
                     });
@@ -114,17 +108,13 @@ fn extract_http_credentials(headers: &HashMap<String, String>, _body: &str) -> O
     None
 }
 
-pub async fn run_http_honeypot(
-    bind: String,
-    port: u16,
-    state: Arc<HoneypotState>,
-) -> Result<()> {
+pub async fn run_http_honeypot(bind: String, port: u16, state: Arc<HoneypotState>) -> Result<()> {
     let app = build_http_router(state.clone());
-    let addr: SocketAddr = format!("{}:{}", bind, port).parse()?;
+    let ip: std::net::IpAddr = bind.parse().unwrap_or_else(|_| "0.0.0.0".parse().unwrap());
+    let addr = std::net::SocketAddr::new(ip, port);
     let listener = tokio::net::TcpListener::bind(addr).await?;
     info!("HTTP honeypot listening on {}", addr);
 
-    let shutdown_clone = state.shutdown.clone();
     let shutdown_future = async move {
         loop {
             if state.shutdown.load(Ordering::Relaxed) {
@@ -134,24 +124,23 @@ pub async fn run_http_honeypot(
         }
     };
 
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(shutdown_future)
-        .await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_future)
+    .await?;
 
     Ok(())
 }
 
-pub async fn run_https_honeypot(
-    bind: String,
-    port: u16,
-    state: Arc<HoneypotState>,
-) -> Result<()> {
+pub async fn run_https_honeypot(bind: String, port: u16, state: Arc<HoneypotState>) -> Result<()> {
     let app = build_http_router(state.clone());
-    let addr: SocketAddr = format!("{}:{}", bind, port).parse()?;
+    let ip: std::net::IpAddr = bind.parse().unwrap_or_else(|_| "0.0.0.0".parse().unwrap());
+    let addr = std::net::SocketAddr::new(ip, port);
     let listener = tokio::net::TcpListener::bind(addr).await?;
     info!("HTTPS honeypot listening on {}", addr);
 
-    let shutdown_clone = state.shutdown.clone();
     let shutdown_future = async move {
         loop {
             if state.shutdown.load(Ordering::Relaxed) {
@@ -161,9 +150,12 @@ pub async fn run_https_honeypot(
         }
     };
 
-    axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>())
-        .with_graceful_shutdown(shutdown_future)
-        .await?;
+    axum::serve(
+        listener,
+        app.into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(shutdown_future)
+    .await?;
 
     Ok(())
 }

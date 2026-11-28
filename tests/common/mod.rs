@@ -1,8 +1,8 @@
 // Common test utilities
 
-use ultimate_honeypot::state::{HoneypotState, HoneyEvent, Credentials};
 use std::sync::Arc;
 use tokio::net::TcpListener;
+use ultimate_honeypot::state::{Credentials, HoneyEvent, HoneypotState};
 
 pub fn test_state() -> Arc<HoneypotState> {
     Arc::new(HoneypotState::new())
@@ -15,6 +15,7 @@ pub async fn find_free_port() -> u16 {
     port
 }
 
+#[allow(dead_code)]
 pub fn create_test_event(protocol: &str, source_ip: &str) -> HoneyEvent {
     HoneyEvent {
         id: uuid::Uuid::new_v4().to_string(),
@@ -32,6 +33,7 @@ pub fn create_test_event(protocol: &str, source_ip: &str) -> HoneyEvent {
     }
 }
 
+#[allow(dead_code)]
 pub fn create_cred_event(protocol: &str, user: &str, pass: &str) -> HoneyEvent {
     HoneyEvent {
         id: uuid::Uuid::new_v4().to_string(),

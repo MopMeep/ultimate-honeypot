@@ -1,12 +1,12 @@
 // SSH Honeypot using russh
 
 use std::collections::HashMap;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use anyhow::Result;
-use russh::server::{Config, Handler, Session, Auth, Msg};
+use russh::server::{Auth, Config, Handler, Msg, Session};
 use russh::Channel;
 use russh::ChannelId;
 use russh::ChannelMsg;
@@ -14,8 +14,7 @@ use russh_keys::key::KeyPair;
 use tokio::net::TcpListener;
 use tracing::{error, info};
 
-
-use crate::state::{Credentials, HoneypotState, HoneyEvent};
+use crate::state::{Credentials, HoneyEvent, HoneypotState};
 
 #[derive(Clone)]
 struct SshHandler {
@@ -35,11 +34,7 @@ impl From<(ChannelId, ChannelMsg)> for SshHandler {
 impl Handler for SshHandler {
     type Error = anyhow::Error;
 
-    async fn auth_password(
-        &mut self,
-        user: &str,
-        password: &str,
-    ) -> Result<Auth, Self::Error> {
+    async fn auth_password(&mut self, user: &str, password: &str) -> Result<Auth, Self::Error> {
         self.state.record_event(HoneyEvent {
             id: uuid::Uuid::new_v4().to_string(),
             timestamp: chrono::Utc::now(),
@@ -125,14 +120,15 @@ impl Handler for SshHandler {
 pub async fn run_ssh_honeypot(bind: String, port: u16, state: Arc<HoneypotState>) -> Result<()> {
     let config = Arc::new(Config::default());
     let _keypair = KeyPair::generate_ed25519();
-    let addr = format!("{}:{}", bind, port);
+    let ip: std::net::IpAddr = bind.parse().unwrap_or_else(|_| "0.0.0.0".parse().unwrap());
+    let addr = std::net::SocketAddr::new(ip, port);
 
     let listener = TcpListener::bind(&addr).await?;
     info!("SSH honeypot listening on {}", addr);
 
     loop {
         if state.shutdown.load(Ordering::Relaxed) {
-                break Ok(());
+            break Ok(());
         }
         match tokio::time::timeout(Duration::from_millis(200), listener.accept()).await {
             Ok(Ok((stream, addr))) => {
@@ -141,7 +137,11 @@ pub async fn run_ssh_honeypot(bind: String, port: u16, state: Arc<HoneypotState>
                 let peer_ip = addr.ip().to_string();
 
                 tokio::spawn(async move {
-                    let handler = SshHandler { state, port, peer_ip };
+                    let handler = SshHandler {
+                        state,
+                        port,
+                        peer_ip,
+                    };
                     let _ = russh::server::run_stream(config, stream, handler).await;
                 });
             }
