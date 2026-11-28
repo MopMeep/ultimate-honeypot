@@ -1,0 +1,7 @@
+target/
+Cargo.lock
+*.tar.gz
+fake.tar.gz
+ultimate-honeypot
+*.log
+.DS_Store

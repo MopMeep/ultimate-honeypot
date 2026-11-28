@@ -1,0 +1,57 @@
+# Build stage - use local binary
+FROM debian:12-slim AS builder
+
+WORKDIR /app
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    pkg-config libssl-dev libclang-dev clang \
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy source and build locally (binary will be copied from host)
+COPY Cargo.toml Cargo.lock* ./
+COPY src ./src
+COPY fake ./fake
+
+# Runtime stage
+FROM debian:12-slim AS runtime
+
+# Install runtime dependencies only
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    ca-certificates libssl3 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Create non-root user
+RUN useradd -r -u 1000 -s /bin/false honeypot
+
+WORKDIR /app
+
+# Copy binary (built locally)
+COPY target/release/ultimate-honeypot /usr/local/bin/
+
+# Copy fake responses
+COPY fake ./fake
+
+# Run as non-root (but need CAP_NET_BIND_SERVICE for ports < 1024)
+USER honeypot
+
+EXPOSE 21 22 23 25 80 110 143 443 3306 5432 6379 8080 27017
+
+# Default config - can be overridden
+ENV BIND=0.0.0.0 \
+    HTTP_PORT=80 \
+    HTTPS_PORT=443 \
+    SSH_PORT=22 \
+    FTP_PORT=21 \
+    TELNET_PORT=23 \
+    SMTP_PORT=25 \
+    POP3_PORT=110 \
+    IMAP_PORT=143 \
+    MYSQL_PORT=3306 \
+    POSTGRES_PORT=5432 \
+    REDIS_PORT=6379 \
+    MONGO_PORT=27017 \
+    MGMT_PORT=8080 \
+    LOG_LEVEL=info
+
+ENTRYPOINT ["ultimate-honeypot"]

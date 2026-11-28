@@ -1,0 +1,22 @@
+{
+    "database": {
+        "host": "10.0.1.50",
+        "port": 3306,
+        "username": "prod_app_user",
+        "password": "b%po1sY$69bGjED!kcd$wyWp",
+        "database": "production_core"
+    },
+    "redis": {
+        "host": "10.0.1.60",
+        "port": 6379,
+        "password": "LoT85FomefOYQ4faWB2T4UvjiRo9TuEB"
+    },
+    "aws": {
+        "access_key_id": "AKIAAYUBAMVXAIPSYCO9",
+        "secret_access_key": "HC7LnMrkqr/BJqzemOvfC/Oemc8/oqtR89vwYKEy",
+        "region": "us-east-1"
+    },
+    "stripe": {
+        "secret_key": "sk_live_REDACTED_PLACEHOLDER_KEY_DO_NOT_USE"
+    }
+}

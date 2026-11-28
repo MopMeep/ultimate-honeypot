@@ -1,0 +1,71 @@
+// Redis Honeypot
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use anyhow::Result;
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
+use tracing::{error, info};
+
+use crate::state::{Credentials, HoneypotState, HoneyEvent};
+
+pub async fn run_redis_honeypot(bind: String, port: u16, state: Arc<HoneypotState>) -> Result<()> {
+    let addr = format!("{}:{}", bind, port);
+    let listener = TcpListener::bind(&addr).await?;
+    info!("Redis honeypot listening on {}", addr);
+
+    loop {
+        match listener.accept().await {
+            Ok((mut stream, addr)) => {
+                let state = state.clone();
+                let peer_ip = addr.ip().to_string();
+
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 1024];
+                    while let Ok(n) = stream.read(&mut buf).await {
+                        if n == 0 { break; }
+
+                        let cmd = String::from_utf8_lossy(&buf[..n]).trim().to_string();
+                        let method = cmd.split_whitespace().next().unwrap_or("").to_string();
+                        let is_auth = cmd.starts_with("AUTH ");
+                        let auth_pass = if is_auth { Some(cmd[5..].trim().to_string()) } else { None };
+                        let is_ping = cmd.starts_with("PING");
+                        let is_quit = cmd.starts_with("QUIT");
+
+                        state.record_event(HoneyEvent {
+                            id: uuid::Uuid::new_v4().to_string(),
+                            timestamp: chrono::Utc::now(),
+                            protocol: "REDIS".to_string(),
+                            source_ip: peer_ip.clone(),
+                            source_port: addr.port(),
+                            destination_port: port,
+                            method: Some(method),
+                            path: Some(cmd),
+                            headers: HashMap::new(),
+                            body: None,
+                            credentials: if is_auth {
+                                Some(Credentials {
+                                    username: None,
+                                    password: auth_pass,
+                                    auth_type: "redis_auth".to_string(),
+                                })
+                            } else { None },
+                            raw_data: None,
+                        });
+
+                        let response = match () {
+                            _ if is_ping => "+PONG\r\n",
+                            _ if is_auth => "+OK\r\n",
+                            _ if is_quit => { break; }
+                            _ => "-ERR unknown command\r\n",
+                        };
+
+                        let _ = stream.write_all(response.as_bytes()).await;
+                    }
+                });
+            }
+            Err(e) => error!("Redis accept error: {}", e),
+        }
+    }
+}

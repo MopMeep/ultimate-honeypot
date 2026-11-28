@@ -1,0 +1,68 @@
+[Unit]
+Description=Ultimate Honeypot - Multi-protocol honeypot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=honeypot
+Group=honeypot
+
+# Binary path (adjust if needed)
+ExecStart=/usr/local/bin/ultimate-honeypot
+
+# Environment
+Environment=BIND=0.0.0.0
+Environment=HTTP_PORT=80
+Environment=HTTPS_PORT=443
+Environment=SSH_PORT=22
+Environment=FTP_PORT=21
+Environment=TELNET_PORT=23
+Environment=SMTP_PORT=25
+Environment=POP3_PORT=110
+Environment=IMAP_PORT=143
+Environment=MYSQL_PORT=3306
+Environment=POSTGRES_PORT=5432
+Environment=REDIS_PORT=6379
+Environment=MONGO_PORT=27017
+Environment=MGMT_PORT=8080
+Environment=LOG_LEVEL=info
+
+# Resource limits (systemd cgroups)
+CPUQuota=30%           # 0.3 CPU cores
+MemoryLimit=200M       # 200 MB RAM
+MemorySwapMax=0        # Disable swap
+
+# Security hardening
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+RestrictRealtime=yes
+RemoveIPC=yes
+
+# Allow binding to ports < 1024
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+CapabilityBoundingSet=CAP_NET_BIND_SERVICE
+
+# Logging
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=ultimate-honeypot
+
+# Restart policy
+Restart=on-failure
+RestartSec=5
+StartLimitIntervalSec=60
+StartLimitBurst=3
+
+[Install]
+WantedBy=multi-user.target

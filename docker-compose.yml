@@ -1,0 +1,85 @@
+version: '3.8'
+
+services:
+  honeypot:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: ultimate-honeypot
+    restart: unless-stopped
+    network_mode: host  # Required for binding to low ports (<1024) on host
+    
+    # Resource limits
+    deploy:
+      resources:
+        limits:
+          cpus: '0.3'      # 0.3 CPU cores
+          memory: 200M     # 200 MB RAM limit
+        reservations:
+          cpus: '0.1'
+          memory: 100M
+    
+    # Security hardening
+    security_opt:
+      - no-new-privileges:true
+    read_only: true
+    tmpfs:
+      - /tmp:size=10M,noexec,nosuid
+      - /var/run:size=5M,noexec,nosuid
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE  # Allow binding to ports < 1024
+    
+    # Logging
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+    
+    # Health check
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    
+    environment:
+      - BIND=0.0.0.0
+      - HTTP_PORT=80
+      - HTTPS_PORT=443
+      - SSH_PORT=22
+      - FTP_PORT=21
+      - TELNET_PORT=23
+      - SMTP_PORT=25
+      - POP3_PORT=110
+      - IMAP_PORT=143
+      - MYSQL_PORT=3306
+      - POSTGRES_PORT=5432
+      - REDIS_PORT=6379
+      - MONGO_PORT=27017
+      - MGMT_PORT=8080
+      - LOG_LEVEL=info
+    
+    # Override ports if needed via .env file
+    env_file:
+      - .env
+
+# For ports < 1024 without root, you have options:
+# 1. network_mode: host (above) - simplest, binds to host ports directly
+# 2. setcap CAP_NET_BIND_SERVICE=+ep on binary - but requires root at build time
+# 3. Use authbind - adds complexity
+# 4. Run as root (not recommended) - user: "0:0"
+#
+# The network_mode: host approach is simplest for honeypots.
+
+# To run with docker-compose:
+# docker-compose up -d --build
+#
+# To view logs:
+# docker-compose logs -f
+#
+# To check resource usage:
+# docker stats ultimate-honeypot

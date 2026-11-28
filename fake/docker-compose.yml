@@ -1,0 +1,29 @@
+version: '3.8'
+
+services:
+  app:
+    image: company/internal-api:latest
+    environment:
+      - APP_ENV=production
+      - DB_PASSWORD=b%po1sY$69bGjED!kcd$wyWp
+      - REDIS_PASSWORD=LoT85FomefOYQ4faWB2T4UvjiRo9TuEB
+      - AWS_SECRET_ACCESS_KEY=HC7LnMrkqr/BJqzemOvfC/Oemc8/oqtR89vwYKEy
+      - STRIPE_SECRET=sk_live_REDACTED_PLACEHOLDER_KEY_DO_NOT_USE
+    deploy:
+      replicas: 3
+      resources:
+        limits:
+          cpus: '2'
+          memory: 4G
+
+  redis:
+    image: redis:7-alpine
+    command: redis-server --requirepass LoT85FomefOYQ4faWB2T4UvjiRo9TuEB
+
+  mysql:
+    image: mysql:8.0
+    environment:
+      MYSQL_ROOT_PASSWORD: r00tP4ss2024!
+      MYSQL_DATABASE: production_core
+      MYSQL_USER: prod_app_user
+      MYSQL_PASSWORD: b%po1sY$69bGjED!kcd$wyWp
