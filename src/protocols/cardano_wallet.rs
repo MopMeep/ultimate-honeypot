@@ -55,7 +55,7 @@ pub async fn run_cardano_wallet_honeypot(bind: String, port: u16, state: Arc<Hon
                     let mut body = String::new();
                     if content_length > 0 {
                         let mut body_buf = vec![0u8; content_length];
-                        let _ = rd.read_exact(&mut body_buf).await;
+                        let _ = reader.read_exact(&mut body_buf).await;
                         body = String::from_utf8_lossy(&body_buf).to_string();
                     }
 

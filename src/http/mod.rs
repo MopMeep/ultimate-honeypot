@@ -21,6 +21,7 @@ use crate::fake_responses::get_fake_http_response;
 
 pub fn build_http_router(state: Arc<HoneypotState>) -> Router {
     Router::new()
+        .route("/", any(http_handler))
         .route("/*path", any(http_handler))
         .layer(Extension(state))
 }
@@ -38,6 +39,8 @@ async fn http_handler(
 
     // Clone uri for later use
     let uri_path = uri.path().to_string();
+    
+    eprintln!("DEBUG HTTP: method={} path={}", method, uri_path);
 
     record_http_event(state, addr, method, uri, headers, body_str).await;
 
