@@ -1,0 +1,96 @@
+// Cardano Wallet RPC Honeypot (port 8090)
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use anyhow::Result;
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::net::TcpListener;
+use tracing::{error, info};
+
+use crate::state::{Credentials, HoneypotState, HoneyEvent};
+
+pub async fn run_cardano_wallet_honeypot(bind: String, port: u16, state: Arc<HoneypotState>) -> Result<()> {
+    let addr = format!("{}:{}", bind, port);
+    let listener = TcpListener::bind(&addr).await?;
+    info!("Cardano Wallet RPC honeypot listening on {}", addr);
+
+    loop {
+        match listener.accept().await {
+            Ok((mut stream, addr)) => {
+                let state = state.clone();
+                let peer_ip = addr.ip().to_string();
+
+                tokio::spawn(async move {
+                    let (mut rd, mut wr) = stream.split();
+                    let mut reader = BufReader::new(&mut rd);
+                    let mut line = String::new();
+                    let mut path = String::new();
+                    let mut content_length = 0;
+                    let mut auth_header = String::new();
+
+                    // Read HTTP request line
+                    if reader.read_line(&mut line).await.unwrap_or(0) > 0 {
+                        let parts: Vec<&str> = line.split_whitespace().collect();
+                        if parts.len() >= 2 {
+                            path = parts[1].to_string();
+                        }
+                    }
+
+                    // Read headers
+                    while reader.read_line(&mut line).await.unwrap_or(0) > 0 {
+                        let trimmed = line.trim_end_matches(['\r', '\n']);
+                        if trimmed.is_empty() { break; }
+                        let lower = trimmed.to_lowercase();
+                        if lower.starts_with("content-length:") {
+                            content_length = lower[15..].trim().parse().unwrap_or(0);
+                        }
+                        if lower.starts_with("authorization:") {
+                            auth_header = trimmed[14..].trim().to_string();
+                        }
+                        line.clear();
+                    }
+
+                    // Read body
+                    let mut body = String::new();
+                    if content_length > 0 {
+                        let mut body_buf = vec![0u8; content_length];
+                        let _ = rd.read_exact(&mut body_buf).await;
+                        body = String::from_utf8_lossy(&body_buf).to_string();
+                    }
+
+                    state.record_event(HoneyEvent {
+                        id: uuid::Uuid::new_v4().to_string(),
+                        timestamp: chrono::Utc::now(),
+                        protocol: "CARDANO_WALLET".to_string(),
+                        source_ip: peer_ip.clone(),
+                        source_port: addr.port(),
+                        destination_port: port,
+                        method: Some("http".to_string()),
+                        path: Some(path),
+                        headers: HashMap::new(),
+                        body: Some(body),
+                        credentials: if !auth_header.is_empty() {
+                            Some(Credentials {
+                                username: Some("cardano".to_string()),
+                                password: Some(auth_header),
+                                auth_type: "cardano_wallet_auth".to_string(),
+                            })
+                        } else { None },
+                        raw_data: None,
+                    });
+
+                    // Respond with Cardano wallet API error
+                    let resp = r#"{"code":"NotFound","message":"endpoint not found"}"#;
+                    let response = format!(
+                        "HTTP/1.1 404 Not Found\r\nContent-Type: application/json\r\nContent-Length: {}\r\nServer: cardano-wallet/2023.7.18\r\n\r\n{}",
+                        resp.len(),
+                        resp
+                    );
+                    let _ = wr.write_all(response.as_bytes()).await;
+                });
+            }
+            Err(e) => error!("Cardano Wallet accept error: {}", e),
+        }
+    }
+}

@@ -32,32 +32,14 @@ COPY target/release/ultimate-honeypot /usr/local/bin/
 # Copy fake responses
 COPY fake ./fake
 
+# Copy default config
+COPY config.toml /config.toml
+
 # Run as non-root (but need CAP_NET_BIND_SERVICE for ports < 1024)
 USER honeypot
 
-EXPOSE 21 22 23 25 80 110 143 443 3306 5432 6379 8080 27017 445 3389 1433 11211 9200 5900
+EXPOSE 21 22 23 25 80 110 143 443 3306 5432 6379 8080 27017 445 3389 1433 11211 9200 5900 8333 8332 30303 8545 8233 8090 18080 8899
 
-# Default config - can be overridden
-ENV BIND=0.0.0.0 \
-    HTTP_PORT=80 \
-    HTTPS_PORT=443 \
-    SSH_PORT=22 \
-    FTP_PORT=21 \
-    TELNET_PORT=23 \
-    SMTP_PORT=25 \
-    POP3_PORT=110 \
-    IMAP_PORT=143 \
-    MYSQL_PORT=3306 \
-    POSTGRES_PORT=5432 \
-    REDIS_PORT=6379 \
-    MONGO_PORT=27017 \
-    SMB_PORT=445 \
-    RDP_PORT=3389 \
-    MSSQL_PORT=1433 \
-    MEMCACHED_PORT=11211 \
-    ELASTICSEARCH_PORT=9200 \
-    VNC_PORT=5900 \
-    MGMT_PORT=8080 \
-    LOG_LEVEL=info
-
+# Default config - uses /config.toml by default
 ENTRYPOINT ["ultimate-honeypot"]
+CMD ["--config", "/config.toml"]

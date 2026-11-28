@@ -9,30 +9,7 @@ User=honeypot
 Group=honeypot
 
 # Binary path (adjust if needed)
-ExecStart=/usr/local/bin/ultimate-honeypot
-
-# Environment
-Environment=BIND=0.0.0.0
-Environment=HTTP_PORT=80
-Environment=HTTPS_PORT=443
-Environment=SSH_PORT=22
-Environment=FTP_PORT=21
-Environment=TELNET_PORT=23
-Environment=SMTP_PORT=25
-Environment=POP3_PORT=110
-Environment=IMAP_PORT=143
-Environment=MYSQL_PORT=3306
-Environment=POSTGRES_PORT=5432
-Environment=REDIS_PORT=6379
-Environment=MONGO_PORT=27017
-Environment=SMB_PORT=445
-Environment=RDP_PORT=3389
-Environment=MSSQL_PORT=1433
-Environment=MEMCACHED_PORT=11211
-Environment=ELASTICSEARCH_PORT=9200
-Environment=VNC_PORT=5900
-Environment=MGMT_PORT=8080
-Environment=LOG_LEVEL=info
+ExecStart=/usr/local/bin/ultimate-honeypot --config /etc/ultimate-honeypot/config.toml
 
 # Resource limits (systemd cgroups)
 CPUQuota=30%           # 0.3 CPU cores

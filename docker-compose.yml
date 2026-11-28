@@ -2,9 +2,7 @@ version: '3.8'
 
 services:
   honeypot:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: mopmeep/ultimate-honeypot:latest
     container_name: ultimate-honeypot
     restart: unless-stopped
     network_mode: host  # Required for binding to low ports (<1024) on host
@@ -46,32 +44,12 @@ services:
       retries: 3
       start_period: 10s
     
-    environment:
-      - BIND=0.0.0.0
-      - HTTP_PORT=80
-      - HTTPS_PORT=443
-      - SSH_PORT=22
-      - FTP_PORT=21
-      - TELNET_PORT=23
-      - SMTP_PORT=25
-      - POP3_PORT=110
-      - IMAP_PORT=143
-      - MYSQL_PORT=3306
-      - POSTGRES_PORT=5432
-      - REDIS_PORT=6379
-      - MONGO_PORT=27017
-      - SMB_PORT=445
-      - RDP_PORT=3389
-      - MSSQL_PORT=1433
-      - MEMCACHED_PORT=11211
-      - ELASTICSEARCH_PORT=9200
-      - VNC_PORT=5900
-      - MGMT_PORT=8080
-      - LOG_LEVEL=info
+    # Config file (optional - uses defaults if not provided)
+    volumes:
+      - ./config.toml:/config.toml:ro
     
-    # Override ports if needed via .env file
-    env_file:
-      - .env
+    # Command to run with config
+    command: ["--config", "/config.toml", "--log-level", "info"]
 
 # For ports < 1024 without root, you have options:
 # 1. network_mode: host (above) - simplest, binds to host ports directly
@@ -82,10 +60,13 @@ services:
 # The network_mode: host approach is simplest for honeypots.
 
 # To run with docker-compose:
-# docker-compose up -d --build
+# docker-compose up -d
 #
 # To view logs:
 # docker-compose logs -f
 #
 # To check resource usage:
 # docker stats ultimate-honeypot
+#
+# To list configured protocols:
+# docker run --rm mopmeep/ultimate-honeypot:latest --list

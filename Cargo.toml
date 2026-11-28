@@ -24,3 +24,4 @@ dashmap = "5"
 lazy_static = "1"
 thiserror = "1"
 async-trait = "0.1.92"
+config = { version = "0.13", features = ["toml"] }

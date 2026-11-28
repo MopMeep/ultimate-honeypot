@@ -1,0 +1,70 @@
+# Ultimate Honeypot Configuration
+# All protocols enabled by default on standard ports
+
+[server]
+bind = "0.0.0.0"
+log_level = "info"
+
+[ports]
+http = 80
+https = 443
+ssh = 22
+ftp = 21
+telnet = 23
+smtp = 25
+pop3 = 110
+imap = 143
+mysql = 3306
+postgres = 5432
+redis = 6379
+mongodb = 27017
+smb = 445
+rdp = 3389
+mssql = 1433
+memcached = 11211
+elasticsearch = 9200
+vnc = 5900
+bitcoin_p2p = 8333
+bitcoin_rpc = 8332
+ethereum_p2p = 30303
+ethereum_rpc = 8545
+zcash_p2p = 8233
+cardano_wallet = 8090
+monero_p2p = 18080
+solana_rpc = 8899
+management = 8080
+
+[protocols]
+# Set to false to disable specific protocols
+http = true
+https = true
+ssh = true
+ftp = true
+telnet = true
+smtp = true
+pop3 = true
+imap = true
+mysql = true
+postgres = true
+redis = true
+mongodb = true
+smb = true
+rdp = true
+mssql = true
+memcached = true
+elasticsearch = true
+vnc = true
+bitcoin_p2p = true
+bitcoin_rpc = true
+ethereum_p2p = true
+ethereum_rpc = true
+zcash_p2p = true
+cardano_wallet = true
+monero_p2p = true
+solana_rpc = true
+management = true
+
+[resources]
+# Resource limits (used by systemd/docker)
+cpu_percent = 30
+memory_mb = 200
