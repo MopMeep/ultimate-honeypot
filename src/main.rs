@@ -1,4 +1,4 @@
-// Ultimate Honeypot - Multi-protocol honeypot (SSH, FTP, Telnet, HTTP, SMTP, etc.)
+// Ultimate Honeypot - Multi-protocol honeypot (SSH, FTP, Telnet, HTTP, SMTP, SMB, RDP, MSSQL, Memcached, Elasticsearch, VNC, etc.)
 
 mod state;
 mod http;
@@ -11,7 +11,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use clap::Parser;
 use tokio::signal;
-use tracing::{info, error};
+use tracing::{info};
 
 use crate::state::HoneypotState;
 
@@ -57,6 +57,24 @@ struct Args {
     #[arg(long, default_value = "27017")]
     mongo_port: u16,
 
+    #[arg(long, default_value = "445")]
+    smb_port: u16,
+
+    #[arg(long, default_value = "3389")]
+    rdp_port: u16,
+
+    #[arg(long, default_value = "1433")]
+    mssql_port: u16,
+
+    #[arg(long, default_value = "11211")]
+    memcached_port: u16,
+
+    #[arg(long, default_value = "9200")]
+    elasticsearch_port: u16,
+
+    #[arg(long, default_value = "5900")]
+    vnc_port: u16,
+
     #[arg(long, default_value = "8080")]
     mgmt_port: u16,
 
@@ -87,6 +105,12 @@ async fn main() -> Result<()> {
     info!("  PostgreSQL:  {}", args.postgres_port);
     info!("  Redis:       {}", args.redis_port);
     info!("  MongoDB:     {}", args.mongo_port);
+    info!("  SMB:         {}", args.smb_port);
+    info!("  RDP:         {}", args.rdp_port);
+    info!("  MSSQL:       {}", args.mssql_port);
+    info!("  Memcached:   {}", args.memcached_port);
+    info!("  Elasticsearch: {}", args.elasticsearch_port);
+    info!("  VNC:         {}", args.vnc_port);
     info!("  Management:  {}", args.mgmt_port);
 
     // Spawn all honeypot services
@@ -138,6 +162,30 @@ async fn main() -> Result<()> {
         // MongoDB
         tokio::spawn(crate::protocols::mongodb::run_mongo_honeypot(
             args.bind.clone(), args.mongo_port, state.clone()
+        )),
+        // SMB
+        tokio::spawn(crate::protocols::smb::run_smb_honeypot(
+            args.bind.clone(), args.smb_port, state.clone()
+        )),
+        // RDP
+        tokio::spawn(crate::protocols::rdp::run_rdp_honeypot(
+            args.bind.clone(), args.rdp_port, state.clone()
+        )),
+        // MSSQL
+        tokio::spawn(crate::protocols::mssql::run_mssql_honeypot(
+            args.bind.clone(), args.mssql_port, state.clone()
+        )),
+        // Memcached
+        tokio::spawn(crate::protocols::memcached::run_memcached_honeypot(
+            args.bind.clone(), args.memcached_port, state.clone()
+        )),
+        // Elasticsearch
+        tokio::spawn(crate::protocols::elasticsearch::run_elasticsearch_honeypot(
+            args.bind.clone(), args.elasticsearch_port, state.clone()
+        )),
+        // VNC
+        tokio::spawn(crate::protocols::vnc::run_vnc_honeypot(
+            args.bind.clone(), args.vnc_port, state.clone()
         )),
         // Management API
         tokio::spawn(crate::mgmt::run_mgmt_api(

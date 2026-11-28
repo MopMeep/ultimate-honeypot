@@ -25,6 +25,12 @@ Environment=MYSQL_PORT=3306
 Environment=POSTGRES_PORT=5432
 Environment=REDIS_PORT=6379
 Environment=MONGO_PORT=27017
+Environment=SMB_PORT=445
+Environment=RDP_PORT=3389
+Environment=MSSQL_PORT=1433
+Environment=MEMCACHED_PORT=11211
+Environment=ELASTICSEARCH_PORT=9200
+Environment=VNC_PORT=5900
 Environment=MGMT_PORT=8080
 Environment=LOG_LEVEL=info
 
