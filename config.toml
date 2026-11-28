@@ -62,7 +62,6 @@ zcash_p2p = true
 cardano_wallet = true
 monero_p2p = true
 solana_rpc = true
-management = true
 
 [resources]
 # Resource limits (used by systemd/docker)

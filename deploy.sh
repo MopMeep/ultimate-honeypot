@@ -70,15 +70,41 @@ done
 
 # Get the script directory and project root
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PROJECT_ROOT="$(dirname "$SCRIPT_DIR")"
+# If running from /root or similar, check common locations
+if [[ -f "${SCRIPT_DIR}/target/release/ultimate-honeypot" ]]; then
+    PROJECT_ROOT="${SCRIPT_DIR}"
+elif [[ -f "/tmp/ultimate-honeypot/target/release/ultimate-honeypot" ]]; then
+    PROJECT_ROOT="/tmp/ultimate-honeypot"
+elif [[ -f "./target/release/ultimate-honeypot" ]]; then
+    PROJECT_ROOT="."
+else
+    PROJECT_ROOT="${SCRIPT_DIR}"
+fi
 BINARY="${PROJECT_ROOT}/target/release/ultimate-honeypot"
 
 # Check if binary exists
 check_binary() {
     if [[ ! -f "$BINARY" ]]; then
-        error "Binary not found at $BINARY"
-        info "Build it first with: cargo build --release"
-        exit 1
+        warn "Binary not found at $BINARY"
+        
+        # If we're in Docker context, just use the image
+        if [[ "$USE_DOCKER" == true ]]; then
+            log "Using Docker image instead (no local binary needed)"
+            return 0
+        fi
+        
+        # Try to build if cargo is available
+        if command -v cargo &>/dev/null; then
+            log "Building binary..."
+            cd "$PROJECT_ROOT" && cargo build --release
+        else
+            error "No binary found and no cargo available"
+            info "Options:"
+            info "  1. Build locally and copy binary: cargo build --release"
+            info "  2. Use Docker deployment (--no-docker false, default)"
+            info "  3. Pull pre-built image: docker pull mopmeep/ultimate-honeypot:latest"
+            exit 1
+        fi
     fi
     log "Found binary: $BINARY"
 }
@@ -130,11 +156,12 @@ deploy_docker() {
     docker stop "$container_name" 2>/dev/null || true
     docker rm "$container_name" 2>/dev/null || true
     
-    # Build image if not exists
-    if ! docker image inspect mopmeep/ultimate-honeypot:latest &>/dev/null; then
-        log "Building Docker image..."
-        docker build -t mopmeep/ultimate-honeypot:latest "$PROJECT_ROOT"
-    fi
+    # Config already has port overrides applied in main()
+    local deploy_config="$config"
+    
+    # Use pre-built image from Docker Hub
+    log "Pulling pre-built image from Docker Hub..."
+    docker pull mopmeep/ultimate-honeypot:latest
     
     # Run container with proper capabilities
     docker run -d \
@@ -144,7 +171,7 @@ deploy_docker() {
         --cpus=0.3 \
         --memory=200m \
         --restart=unless-stopped \
-        -v "$(realpath "$config"):/config.toml:ro" \
+        -v "$(realpath "$deploy_config"):/config.toml:ro" \
         mopmeep/ultimate-honeypot:latest \
         --config /config.toml \
         --log-level info
@@ -161,7 +188,17 @@ deploy_systemd() {
     
     log "Deploying via systemd..."
     
-    # Copy binary
+    # Copy binary (build if needed)
+    if [[ ! -f "$BINARY" ]]; then
+        if command -v cargo &>/dev/null; then
+            log "Building binary..."
+            cd "$PROJECT_ROOT" && cargo build --release
+        else
+            error "No binary found and no cargo available. Build locally and copy."
+            exit 1
+        fi
+    fi
+    
     cp "$BINARY" "$binary_dest"
     chmod 755 "$binary_dest"
     
@@ -232,22 +269,30 @@ EOF
 
 # Verify deployment
 verify_deployment() {
+    local config="$1"
     local mgmt_port
-    mgmt_port=$(grep '^management' "$CONFIG_FILE" | sed 's/.*= *//' | tr -d ' ')
+    mgmt_port=$(grep '^management' "$config" | sed 's/.*= *//' | tr -d ' ')
     mgmt_port="${mgmt_port:-8080}"
     
     log "Waiting for services to start..."
-    sleep 3
+    sleep 10
     
-    local health_url="http://localhost:${mgmt_port}/health"
-    if curl -sf "$health_url" &>/dev/null; then
-        log "Health check passed!"
-        curl -s "http://localhost:${mgmt_port}/stats" | python3 -m json.tool 2>/dev/null || curl -s "http://localhost:${mgmt_port}/stats"
-    else
-        warn "Health check failed - services may still be starting"
-        warn "Check logs: journalctl -u ultimate-honeypot -f  OR  docker logs ultimate-honeypot -f"
-        return 1
-    fi
+    local health_url="http://127.0.0.1:${mgmt_port}/health"
+    log "Testing health check at: $health_url"
+    local retries=10
+    for i in $(seq 1 $retries); do
+        if curl -sf "$health_url" &>/dev/null; then
+            log "Health check passed!"
+            curl -s "http://127.0.0.1:${mgmt_port}/stats" | python3 -m json.tool 2>/dev/null || curl -s "http://127.0.0.1:${mgmt_port}/stats"
+            return 0
+        fi
+        log "Attempt $i failed, retrying..."
+        sleep 2
+    done
+    
+    warn "Health check failed after ${retries} retries - services may still be starting"
+    warn "Check logs: $([ "$USE_DOCKER" == true ] && echo "docker logs ultimate-honeypot -f" || echo "journalctl -u ultimate-honeypot -f")"
+    return 1
 }
 
 # List protocols from config
@@ -297,7 +342,7 @@ main() {
         deploy_systemd "$DEPLOY_CONFIG"
     fi
     
-    verify_deployment
+    verify_deployment "$DEPLOY_CONFIG"
     
     log "=== Deployment Complete ==="
     info "Config: $DEPLOY_CONFIG"

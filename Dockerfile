@@ -39,7 +39,14 @@ COPY config.toml /config.toml
 COPY deploy.sh /usr/local/bin/deploy-honeypot
 RUN chmod +x /usr/local/bin/deploy-honeypot
 
-# Run as non-root (but need CAP_NET_BIND_SERVICE for ports < 1024)
+# Install libcap2-bin for setcap, then set CAP_NET_BIND_SERVICE on binary for ports < 1024
+RUN apt-get update && apt-get install -y --no-install-recommends libcap2-bin \
+    && setcap 'cap_net_bind_service=+ep' /usr/local/bin/ultimate-honeypot \
+    && apt-get remove -y libcap2-bin \
+    && apt-get autoremove -y \
+    && rm -rf /var/lib/apt/lists/*
+
+# Run as non-root (with CAP_NET_BIND_SERVICE for ports < 1024)
 USER honeypot
 
 EXPOSE 21 22 23 25 80 110 143 443 3306 5432 6379 8080 27017 445 3389 1433 11211 9200 5900 8333 8332 30303 8545 8233 8090 18080 8899
